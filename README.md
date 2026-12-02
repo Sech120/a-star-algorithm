@@ -1,263 +1,266 @@
-# 🚇 Planificador de rutas del Metro de Estocolmo con A\*
+# 🚇 Stockholm Metro Route Planner with A\*
 
-Aplicación web que calcula la ruta óptima entre dos estaciones de la red de metro y tren de cercanías de **Estocolmo** usando el algoritmo de búsqueda informada **A\* (A estrella)**. Además de la ruta, estima la duración del viaje, el tiempo de espera en cada transbordo según los horarios reales de cada línea y la hora aproximada de llegada. El resultado se puede exportar a PDF.
+**English** · [Español](README.es.md)
 
-Proyecto desarrollado como **Trabajo de Fin de Grado (TFG)**.
+A web application that finds the optimal route between two stations of the **Stockholm** metro and commuter train network using the **A\* (A-star)** informed search algorithm. Besides the route, it estimates the travel time, the waiting time at each transfer based on each line's real timetables, and the approximate arrival time. Routes can be exported to PDF.
+
+Developed as a **Bachelor's thesis** (*Trabajo de Fin de Grado*, TFG) at the Universidad Politécnica de Madrid. The application's interface is in Spanish.
 
 ![Python](https://img.shields.io/badge/Python-3.10+-3776AB?logo=python&logoColor=white)
 ![Flask](https://img.shields.io/badge/Flask-web-000000?logo=flask&logoColor=white)
-![NetworkX](https://img.shields.io/badge/NetworkX-grafos-2C6EAB)
-![Leaflet](https://img.shields.io/badge/Leaflet-mapas-199900?logo=leaflet&logoColor=white)
+![NetworkX](https://img.shields.io/badge/NetworkX-graphs-2C6EAB)
+![Leaflet](https://img.shields.io/badge/Leaflet-maps-199900?logo=leaflet&logoColor=white)
 ![WeasyPrint](https://img.shields.io/badge/WeasyPrint-PDF-F6A01A)
 
 ---
 
-## Índice
+## Contents
 
-- [Funcionalidades](#funcionalidades)
-- [Cómo funciona](#cómo-funciona)
-  - [Modelado de la red como grafo](#1-modelado-de-la-red-como-grafo)
-  - [El algoritmo A\*](#2-el-algoritmo-a)
-  - [Penalización por transbordo metro ↔ tren](#3-penalización-por-transbordo-metro--tren)
-  - [Cálculo de tiempos y horarios](#4-cálculo-de-tiempos-y-horarios)
-- [Estructura del proyecto](#estructura-del-proyecto)
-- [Instalación y ejecución](#instalación-y-ejecución)
-- [Uso](#uso)
-- [Limitaciones y trabajo futuro](#limitaciones-y-trabajo-futuro)
-- [Autor](#autor)
-
----
-
-## Funcionalidades
-
-- **Cálculo de la ruta óptima** entre cualquier par de las 52 estaciones modeladas, mediante A\*.
-- **Cinco líneas**: tres de metro (azul, roja y verde) y dos de tren (naranja y rosa).
-- **Estimación del tiempo de trayecto** a partir de la velocidad media real de cada línea.
-- **Tiempos de espera en transbordos** calculados con los horarios de paso de cada línea para cada día de la semana ([`horarios.json`](app/horarios.json)).
-- **Franjas sin servicio nocturno**: si sales cuando no circulan trenes, la aplicación te dice cuánto falta para el primero.
-- **Hora y día de salida configurables**. Si no se indican, se usan la hora y el día actuales.
-- **Hora estimada de llegada**, distancia total en km y un itinerario por tramos con cada transbordo y su espera.
-- **Mapas interactivos** ([Leaflet](https://leafletjs.com/) + OpenStreetMap): en el planificador se puede pulsar una estación para elegirla como origen o destino, y en el resultado se dibuja la ruta con el color de cada línea.
-- **Búsqueda tolerante**: las estaciones se encuentran escritas con o sin tildes y en mayúsculas o minúsculas, con autocompletado.
-- **Ruta de vuelta** con un solo clic, y la última ruta se conserva en **Mi ruta** aunque se recargue la página.
-- **Exportación de la ruta a PDF**, con el plano de la red incluido.
-- **Diseño adaptable** a móvil, tableta y escritorio.
-- **Página de inicio con un carrusel** sobre las estaciones más emblemáticas del metro de Estocolmo, conocido por ser "la galería de arte más larga del mundo".
+- [Features](#features)
+- [How it works](#how-it-works)
+  - [Modelling the network as a graph](#1-modelling-the-network-as-a-graph)
+  - [The A\* algorithm](#2-the-a-algorithm)
+  - [Metro ↔ train transfer penalty](#3-metro--train-transfer-penalty)
+  - [Travel times and timetables](#4-travel-times-and-timetables)
+- [Project structure](#project-structure)
+- [Installation and running](#installation-and-running)
+- [Usage](#usage)
+- [Limitations and future work](#limitations-and-future-work)
+- [Author](#author)
 
 ---
 
-## Cómo funciona
+## Features
+
+- **Optimal route** between any pair of the 52 modelled stations, computed with A\*.
+- **Five lines**: three metro lines (blue, red and green) and two train lines (orange and pink).
+- **Travel time estimate** based on each line's real average speed.
+- **Transfer waiting times** computed from each line's timetable for every day of the week ([`horarios.json`](app/horarios.json)).
+- **Night closures**: if you leave when no trains are running, the app tells you how long until the first one.
+- **Configurable departure time and day**. If not given, the current time and day are used.
+- **Estimated arrival time**, total distance in km and a leg-by-leg itinerary showing every transfer and its waiting time.
+- **Interactive maps** ([Leaflet](https://leafletjs.com/) + OpenStreetMap): in the planner you can click a station to set it as origin or destination, and the result draws the route in each line's colour.
+- **Forgiving search**: stations are found with or without diacritics (å, ä, ö) and in any letter case, with autocomplete.
+- **Return route** in one click, and the last route is kept under **Mi ruta** (*My route*) even after reloading the page.
+- **PDF export** of the route, including the network map.
+- **Responsive design** for mobile, tablet and desktop.
+- **Home page with a carousel** of the most iconic stations of the Stockholm metro, known as "the world's longest art gallery".
+
+---
+
+## How it works
 
 ```mermaid
 flowchart LR
-    A[Usuario: origen, destino,<br/>hora y día] --> B[Construcción del grafo<br/>NetworkX]
-    B --> C[Búsqueda A*]
-    C --> D[Ruta óptima]
-    D --> E[Tiempo de trayecto<br/>según velocidad de cada línea]
-    D --> F[Esperas en transbordos<br/>según horarios.json]
-    E --> G[Resultado: paradas, duración,<br/>distancia y hora de llegada]
+    A[User: origin, destination,<br/>time and day] --> B[Graph construction<br/>NetworkX]
+    B --> C[A* search]
+    C --> D[Optimal route]
+    D --> E[Travel time<br/>from each line's speed]
+    D --> F[Transfer waits<br/>from horarios.json]
+    E --> G[Result: stops, duration,<br/>distance and arrival time]
     F --> G
-    G --> H[Mapa de la ruta<br/>Leaflet]
-    G --> I[Exportar a PDF<br/>WeasyPrint]
+    G --> H[Route map<br/>Leaflet]
+    G --> I[PDF export<br/>WeasyPrint]
 ```
 
-### 1. Modelado de la red como grafo
+### 1. Modelling the network as a graph
 
-La red se representa como un **multigrafo dirigido** de [NetworkX](https://networkx.org/) (`MultiDiGraph`) en el que:
+The network is represented as a [NetworkX](https://networkx.org/) **directed multigraph** (`MultiDiGraph`) where:
 
-- **Nodos**: las estaciones. Cada una tiene sus **coordenadas reales** (latitud y longitud, obtenidas de Wikidata), que se usan para la heurística.
-- **Aristas**: los tramos entre estaciones consecutivas, una por cada línea que los recorre. Por ejemplo, entre T-Centralen y Gamla Stan hay una arista de la línea verde y otra de la roja. Se añaden en ambos sentidos, así que en la práctica el grafo es bidireccional.
+- **Nodes** are the stations. Each one has its **real coordinates** (latitude and longitude, taken from Wikidata), which are used by the heuristic.
+- **Edges** are the segments between consecutive stations, one per line running along them. For example, between T-Centralen and Gamla Stan there is one edge for the green line and another for the red line. Edges are added in both directions, so in practice the graph is undirected.
 
-Cada arista guarda estos atributos:
+Each edge stores these attributes:
 
-| Atributo | Significado |
-|----------|-------------|
-| `g` | Coste real del tramo: distancia recorrida por la vía, en metros. |
-| `l` | Línea a la que pertenece el tramo. |
-| `h` | Distancia en línea recta del tramo, medida a mano. Se conserva como dato, pero la heurística ya no la usa. |
+| Attribute | Meaning |
+|-----------|---------|
+| `g` | Real cost of the segment: track distance, in metres. |
+| `l` | Line the segment belongs to. |
+| `h` | Straight-line distance of the segment, measured by hand. Kept as data, but no longer used by the heuristic. |
 
-Líneas modeladas:
+Modelled lines (the name used in the code is in brackets):
 
-| Color | Tipo | Ejemplo de estaciones |
-|-------|------|-----------------------|
-| 🔵 Azul | Metro | Kungsträdgården, T-Centralen, Rådhuset, Fridhemsplan, Solna Centrum… |
-| 🔴 Roja | Metro | Ropsten, Östermalmstorg, Tekniska Högskolan, Slussen, Liljeholmen… |
-| 🟢 Verde | Metro | Alvik, Odenplan, Hötorget, Gamla Stan, Gullmarsplan, Globen… |
-| 🟠 Naranja (línea 22) | Tren | Solna Centrum, Alvik, Liljeholmen, Globen, Sickla… |
-| 🩷 Rosa (línea 44) | Tren | Odenplan, T-Centralen, Stockholm Södra, Årstaberg… |
+| Colour | Type | Example stations |
+|--------|------|------------------|
+| 🔵 Blue (`Azul`) | Metro | Kungsträdgården, T-Centralen, Rådhuset, Fridhemsplan, Solna Centrum… |
+| 🔴 Red (`Roja`) | Metro | Ropsten, Östermalmstorg, Tekniska Högskolan, Slussen, Liljeholmen… |
+| 🟢 Green (`Verde`) | Metro | Alvik, Odenplan, Hötorget, Gamla Stan, Gullmarsplan, Globen… |
+| 🟠 Orange (`Naranja`, line 22) | Train | Solna Centrum, Alvik, Liljeholmen, Globen, Sickla… |
+| 🩷 Pink (`Rosa`, line 44) | Train | Odenplan, T-Centralen, Stockholm Södra, Årstaberg… |
 
-### 2. El algoritmo A\*
+### 2. The A\* algorithm
 
-A\* es un algoritmo de búsqueda informada que, para cada nodo `n`, evalúa:
+A\* is an informed search algorithm that evaluates, for each node `n`:
 
 $$f(n) = g(n) + h(n)$$
 
-- **`g(n)`**: coste real acumulado desde el origen hasta `n`, es decir, la distancia recorrida más las penalizaciones por transbordo (`coste` en el código). La distancia sola se guarda aparte en `gAcumulada` para mostrarla al usuario.
-- **`h(n)`**: estimación de la distancia que falta desde `n` hasta el destino.
-- **`f(n)`**: coste total estimado del camino que pasa por `n`.
+- **`g(n)`**: real accumulated cost from the origin to `n`, that is, the distance travelled plus the transfer penalties (`coste` in the code). The plain distance is stored separately in `gAcumulada` to show it to the user.
+- **`h(n)`**: estimate of the remaining distance from `n` to the destination.
+- **`f(n)`**: estimated total cost of the path through `n`.
 
-#### La heurística
+#### The heuristic
 
-`h(n)` es la **distancia en línea recta** desde la estación `n` hasta el destino, calculada con la **fórmula de Haversine** a partir de las coordenadas de ambas estaciones. Ningún trayecto por vía puede ser más corto que la línea recta, así que la estimación nunca debería pasarse.
+`h(n)` is the **straight-line distance** from station `n` to the destination, computed with the **haversine formula** from the coordinates of both stations. No track can be shorter than the straight line, so the estimate should never overshoot.
 
-Hay un matiz: las distancias `g` de los tramos se midieron a mano, y en algunos tramos salen algo menores que la línea recta entre las coordenadas. Por ejemplo, Mariatorget–Zinkensdamm mide 404 m en los datos y 600 m en línea recta. Para que la heurística nunca sobreestime, la línea recta se multiplica por un factor `k`:
+There is one caveat: the segment distances `g` were measured by hand, and on some segments they come out slightly shorter than the straight line between the coordinates. For example, Mariatorget–Zinkensdamm is 404 m in the data and 600 m in a straight line. To make sure the heuristic never overestimates, the straight-line distance is multiplied by a factor `k`:
 
-$$h(n) = k \cdot d_{\text{recta}}(n, \text{destino}), \qquad k = \min_{\text{tramos } (u,v)} \frac{g(u,v)}{d_{\text{recta}}(u,v)} \le 1$$
+$$h(n) = k \cdot d_{\text{straight}}(n, \text{destination}), \qquad k = \min_{\text{segments } (u,v)} \frac{g(u,v)}{d_{\text{straight}}(u,v)} \le 1$$
 
-Con los datos actuales, `k ≈ 0,67`. El factor se calcula automáticamente al crear el grafo, así que si se corrigen las distancias medidas, sube solo. Como `k · d_recta(u, v) ≤ g(u, v)` en todos los tramos, la desigualdad triangular garantiza que la heurística es **admisible y consistente**. Por tanto, A\* devuelve siempre la ruta de menor coste.
+With the current data, `k ≈ 0.67`. The factor is computed automatically when the graph is built, so it rises on its own if the measured distances are corrected. Since `k · d_straight(u, v) ≤ g(u, v)` on every segment, the triangle inequality guarantees that the heuristic is **admissible and consistent**. A\* therefore always returns the lowest-cost route.
 
-#### Estados de la búsqueda
+#### Search states
 
-Cada estado es el par **(estación, línea por la que se llega)**, no solo la estación. Hace falta porque el coste de seguir depende de la línea en la que se va: cambiar de metro a tren tiene penalización. Llegar a Liljeholmen en la línea roja y llegar en la naranja son, por tanto, estados distintos.
+Each state is the pair **(station, line used to reach it)**, not just the station. This is needed because the cost of continuing depends on the line you are on: switching from metro to train carries a penalty. Reaching Liljeholmen on the red line and reaching it on the orange line are therefore different states.
 
-Si dos caminos tienen el mismo coste, se prefiere el que tiene **menos transbordos**. Así se evitan transbordos innecesarios en los tramos que comparten dos líneas, como T-Centralen–Gamla Stan–Slussen, compartido por la verde y la roja.
+When two paths have the same cost, the one with **fewer transfers** is preferred. This avoids pointless transfers on segments shared by two lines, such as T-Centralen–Gamla Stan–Slussen, shared by the green and red lines.
 
-#### Implementación
+#### Implementation
 
-La implementación (`a_estrella` en [`app/app.py`](app/app.py)) sigue el esquema clásico:
+The implementation (`a_estrella` in [`app/app.py`](app/app.py)) follows the classic scheme:
 
-1. Se mantiene una **lista abierta** como cola de prioridad (`heapq`) ordenada por `f`, y una **lista cerrada** (`set`) con los estados ya expandidos.
-2. En cada iteración se extrae el estado con menor `f`. Si ya estaba cerrado, porque se llegó antes a él por un camino mejor, se descarta.
-3. Si la estación es el destino, se **reconstruye el camino** siguiendo los punteros `padre` hacia atrás. Al ser la heurística consistente, este primer camino al destino es óptimo.
-4. Si no, se generan sus vecinos, uno por cada línea que los une, y se calcula su `f`. Solo se añaden a la lista abierta si mejoran el mejor coste conocido para ese estado.
+1. An **open list** is kept as a priority queue (`heapq`) ordered by `f`, together with a **closed list** (`set`) of already expanded states.
+2. Each iteration takes the state with the lowest `f`. If it is already closed, because it was reached earlier by a better path, it is skipped.
+3. If the station is the destination, the **path is rebuilt** by following the `padre` (parent) pointers backwards. Because the heuristic is consistent, this first path to the destination is optimal.
+4. Otherwise, its neighbours are generated, one per line connecting them, and their `f` is computed. They are only added to the open list if they improve the best known cost for that state.
 
-### 3. Penalización por transbordo metro ↔ tren
+### 3. Metro ↔ train transfer penalty
 
-Las líneas de tren (naranja y rosa) son más rápidas, pero cambiar de metro a tren o al revés implica cambiar de andén o de estación, lo que en la realidad cuesta tiempo. Para evitar que el algoritmo abuse de estas líneas, se suma una **penalización de 1000 m al coste `g(n)`** cada vez que la ruta pasa de una línea de metro a una de tren o viceversa (`calcular_penalizacion_distancia`). La penalización forma parte del coste real del camino y no de la heurística, que así sigue siendo admisible.
+The train lines (orange and pink) are faster, but switching from metro to train or back means changing platform or station, which takes time in real life. To stop the algorithm from overusing these lines, a **1000 m penalty is added to the cost `g(n)`** whenever the route switches from a metro line to a train line or vice versa (`calcular_penalizacion_distancia`). The penalty is part of the real path cost, not of the heuristic, which therefore remains admissible.
 
-### 4. Cálculo de tiempos y horarios
+### 4. Travel times and timetables
 
-**Tiempo en movimiento.** La distancia de cada tramo se convierte a tiempo con la velocidad media de su línea:
+**Time on the move.** Each segment's distance is converted into time using its line's average speed:
 
-| Línea | Velocidad media |
-|-------|-----------------|
-| Azul | 40,93 km/h |
-| Roja | 35,92 km/h |
-| Verde | 29,60 km/h |
-| Naranja | 60 km/h |
-| Rosa | 60 km/h |
+| Line | Average speed |
+|------|---------------|
+| Blue | 40.93 km/h |
+| Red | 35.92 km/h |
+| Green | 29.60 km/h |
+| Orange | 60 km/h |
+| Pink | 60 km/h |
 
-**Tiempo de espera.** [`app/horarios.json`](app/horarios.json) contiene las horas de paso de cada línea para cada día de la semana. Con ellas se calcula:
+**Waiting time.** [`app/horarios.json`](app/horarios.json) holds each line's departure times for every day of the week. They are used to compute:
 
-- La espera hasta el **primer tren** desde la hora de salida indicada.
-- La espera en **cada transbordo**, encadenando las horas: cada espera parte de la hora calculada para el tramo anterior.
+- The wait for the **first train** from the chosen departure time.
+- The wait at **each transfer**, chaining the times: each wait starts from the time computed for the previous leg.
 
-**Franjas sin servicio.** Se tiene en cuenta el cierre nocturno de cada línea (por ejemplo, la línea azul no circula entre las 00:51 y las 05:06). Las líneas de tren tienen un horario distinto el fin de semana. Si la salida cae dentro de una de estas franjas, se avisa al usuario y se le indica la hora del próximo tren.
+**Service gaps.** The nightly closure of each line is taken into account (for example, the blue line does not run between 00:51 and 05:06). Train lines have a different timetable at weekends. If the departure falls within one of these gaps, the user is warned and told when the next train leaves.
 
-El **tiempo total de viaje** es la suma del tiempo en movimiento y de todas las esperas. A partir de él se obtiene la **hora estimada de llegada**.
+The **total travel time** is the time on the move plus all the waits. The **estimated arrival time** is derived from it.
 
 ---
 
-## Estructura del proyecto
+## Project structure
 
 ```
-A_estrella/
-├── iniciar.bat                 # ▶ Arranque con doble clic en Windows
-├── iniciar.sh                  # ▶ Arranque en Linux / macOS
-├── requirements.txt            # Dependencias de Python
-├── app/                        # Aplicación web
-│   ├── app.py                  # Aplicación Flask: grafo, A*, horarios y páginas web
-│   ├── horarios.json           # Horarios de paso por línea y día de la semana
+a-star-algorithm/
+├── iniciar.bat                 # ▶ Double-click launcher for Windows
+├── iniciar.sh                  # ▶ Launcher for Linux / macOS
+├── requirements.txt            # Python dependencies
+├── app/                        # Web application
+│   ├── app.py                  # Flask app: graph, A*, timetables and web pages
+│   ├── horarios.json           # Departure times per line and day of the week
 │   ├── templates/
-│   │   ├── base.html           # Estructura común: barra de navegación y pie
-│   │   ├── _macros.html        # Iconos e insignias de línea reutilizables
-│   │   ├── inicio.html         # Portada con carrusel de estaciones
-│   │   ├── crear_ruta.html     # Planificador: formulario y mapa interactivo
-│   │   ├── paradas.html        # Resultado: resumen, itinerario y mapa de la ruta
-│   │   └── paradas_pdf.html    # Plantilla del PDF (y de la versión imprimible)
+│   │   ├── base.html           # Shared layout: navigation bar and footer
+│   │   ├── _macros.html        # Reusable icons and line badges
+│   │   ├── inicio.html         # Home page with station carousel
+│   │   ├── crear_ruta.html     # Planner: form and interactive map
+│   │   ├── paradas.html        # Result: summary, itinerary and route map
+│   │   └── paradas_pdf.html    # PDF template (also the printable version)
 │   └── static/
-│       ├── css/estilos.css     # Estilos de la interfaz
-│       ├── js/mapa.js          # Mapas interactivos y pestañas
-│       ├── vendor/leaflet/     # Librería Leaflet 1.9.4
-│       └── images/             # Plano de la red, icono y fotos de estaciones
+│       ├── css/estilos.css     # Interface styles
+│       ├── js/mapa.js          # Interactive maps and tabs
+│       ├── vendor/leaflet/     # Leaflet 1.9.4 library
+│       └── images/             # Network map, icon and station photos
 │
-└── OLD/                        # Versiones anteriores, ya no se usan
-    ├── prototipo_escritorio/   # Primer prototipo de escritorio con Tkinter
-    └── web_v1/                 # Primera versión de la aplicación web (sin horarios)
+└── OLD/                        # Earlier versions, no longer used
+    ├── prototipo_escritorio/   # First desktop prototype with Tkinter
+    └── web_v1/                 # First version of the web app (no timetables)
 ```
 
-> La carpeta `OLD/` conserva las versiones anteriores como registro de la evolución del proyecto. La aplicación no las necesita.
+> The `OLD/` folder keeps earlier versions as a record of how the project evolved. The application does not need them.
 
 ---
 
-## Instalación y ejecución
+## Installation and running
 
-### Requisitos
+### Requirements
 
-- Python **3.10 o superior** (probado con 3.14). En Windows, marca **"Add Python to PATH"** al instalarlo.
-- Conexión a internet la primera vez (para instalar las dependencias) y para ver el fondo de los mapas interactivos. Sin conexión se siguen dibujando las líneas y las estaciones.
+- Python **3.10 or later** (tested with 3.14). On Windows, tick **"Add Python to PATH"** when installing it.
+- An internet connection the first time (to install the dependencies) and to show the background of the interactive maps. Offline, lines and stations are still drawn.
 
-### Arranque rápido
+### Quick start
 
-1. Descarga o clona el repositorio:
+1. Download or clone the repository:
 
    ```bash
-   git clone https://github.com/<tu-usuario>/<tu-repo>.git
+   git clone https://github.com/Sech120/a-star-algorithm.git
+   cd a-star-algorithm
    ```
 
-2. Arranca la aplicación:
-   - **Windows:** haz doble clic en **`iniciar.bat`**.
-   - **Linux / macOS:** ejecuta `sh iniciar.sh` en una terminal.
+2. Start the application:
+   - **Windows:** double-click **`iniciar.bat`**.
+   - **Linux / macOS:** run `sh iniciar.sh` in a terminal.
 
-La primera vez, el lanzador crea el entorno virtual `.venv` e instala las dependencias, lo que tarda un minuto. Las siguientes veces arranca directamente. En Windows el navegador se abre solo en **http://127.0.0.1:5000**; en Linux y macOS, abre esa dirección a mano. Para parar la aplicación, cierra la ventana o pulsa `Ctrl+C`.
+The first time, the launcher creates the `.venv` virtual environment and installs the dependencies, which takes about a minute. After that it starts straight away. On Windows the browser opens automatically at **http://127.0.0.1:5000**; on Linux and macOS, open that address yourself. To stop the application, close the window or press `Ctrl+C`.
 
-### Arranque manual
+### Manual start
 
-Si prefieres hacerlo paso a paso:
+If you prefer to do it step by step:
 
 ```bash
-# 1. Crear y activar un entorno virtual
+# 1. Create and activate a virtual environment
 python -m venv .venv
 # Windows
 .venv\Scripts\activate
 # Linux / macOS
 source .venv/bin/activate
 
-# 2. Instalar dependencias
+# 2. Install the dependencies
 pip install -r requirements.txt
 
-# 3. Arrancar la aplicación
+# 3. Start the application
 python app/app.py
 ```
 
-La aplicación queda disponible en **http://127.0.0.1:5000**.
+The application is then available at **http://127.0.0.1:5000**.
 
-> **Nota sobre WeasyPrint (exportación a PDF):** WeasyPrint necesita las bibliotecas nativas de Pango. En **Windows** hay que instalar GTK3 / MSYS2 siguiendo la [guía oficial](https://doc.courtbouillon.org/weasyprint/stable/first_steps.html#windows). En Linux suele bastar con instalar `libpango` desde el gestor de paquetes. Si no están instaladas, la aplicación funciona igual: el botón **Guardar PDF** abre una versión imprimible y el navegador la guarda como PDF.
-
----
-
-## Uso
-
-1. Entra en **Inicio** para ver la presentación y el carrusel de estaciones emblemáticas.
-2. Ve a **Planificar ruta** (`/crear_ruta`):
-   - Escribe la estación de **origen** y la de **destino**, o pulsa una estación en el mapa y elige **Salir de aquí** o **Ir aquí**.
-   - Si quieres, elige **hora de salida** y **día de la semana**. Si no, se usan los actuales.
-   - Pulsa **Buscar ruta**.
-3. En **Mi ruta** (`/paradas`) verás:
-   - La hora de salida y de llegada, la duración total, el tiempo en movimiento, las esperas y la distancia.
-   - El itinerario por tramos, con el color de cada línea, cada transbordo y su espera.
-   - La ruta dibujada sobre el mapa de Estocolmo, o el plano del metro en la otra pestaña.
-4. Pulsa **Guardar PDF** para descargar la ruta junto con el plano, o **Ruta de vuelta** para calcular el camino inverso.
+> **About WeasyPrint (PDF export):** WeasyPrint needs the native Pango libraries. On **Windows**, install GTK3 / MSYS2 following the [official guide](https://doc.courtbouillon.org/weasyprint/stable/first_steps.html#windows). On Linux, installing `libpango` from the package manager is usually enough. If they are not installed, the application still works: the **Guardar PDF** (*Save PDF*) button opens a printable version that the browser can save as PDF.
 
 ---
 
-## Limitaciones y trabajo futuro
+## Usage
 
-- La red modelada es un **subconjunto** de la red real de Estocolmo: 52 estaciones y 5 líneas.
-- Las distancias, las velocidades medias y los horarios se han introducido **a mano** a partir de datos públicos. No se consultan datos en tiempo real.
-- Algunas distancias medidas a mano son menores que la línea recta entre estaciones. Eso obliga a reducir la heurística con el factor `k ≈ 0,67`, que la hace menos informada.
-- La ruta se optimiza por **distancia** (más penalizaciones), no por tiempo: las esperas en los transbordos se calculan después, sobre la ruta ya elegida.
-
-Posibles mejoras:
-
-- Revisar las distancias de los tramos que salen menores que la línea recta, para que `k` se acerque a 1 y la heurística sea más precisa.
-- Integrar la API de datos abiertos de transporte de Estocolmo (SL / Trafiklab) para tener horarios y retrasos en tiempo real.
-- Calcular las esperas de cada transbordo a partir de la hora real de llegada a la estación de transbordo.
-- Ampliar el grafo al resto de líneas de metro, tranvía y cercanías.
-- Añadir tests automáticos del algoritmo.
+1. Open **Inicio** (*Home*) to see the introduction and the carousel of iconic stations.
+2. Go to **Planificar ruta** (*Plan route*, `/crear_ruta`):
+   - Type the **origin** and **destination** stations, or click a station on the map and choose **Salir de aquí** (*Start here*) or **Ir aquí** (*Go here*).
+   - Optionally choose a **departure time** and **day of the week**. Otherwise the current ones are used.
+   - Click **Buscar ruta** (*Find route*).
+3. Under **Mi ruta** (*My route*, `/paradas`) you will see:
+   - Departure and arrival times, total duration, time on the move, waits and distance.
+   - The leg-by-leg itinerary, in each line's colour, with every transfer and its waiting time.
+   - The route drawn on the map of Stockholm, or the metro map in the other tab.
+4. Click **Guardar PDF** (*Save PDF*) to download the route together with the network map, or **Ruta de vuelta** (*Return route*) to compute the reverse journey.
 
 ---
 
-## Autor
+## Limitations and future work
 
-**Sergio González**, Trabajo de Fin de Grado, Universidad Politécnica de Madrid (UPM).
+- The modelled network is a **subset** of the real Stockholm network: 52 stations and 5 lines.
+- Distances, average speeds and timetables were entered **by hand** from public data. No real-time data is used.
+- Some hand-measured distances are shorter than the straight line between stations. This forces the heuristic to be scaled down by the factor `k ≈ 0.67`, which makes it less informed.
+- Routes are optimised by **distance** (plus penalties), not by time: transfer waits are computed afterwards, on the route already chosen.
+
+Possible improvements:
+
+- Review the segments whose distance is shorter than the straight line, so that `k` gets closer to 1 and the heuristic becomes more accurate.
+- Integrate Stockholm's open transport data API (SL / Trafiklab) for real-time timetables and delays.
+- Compute each transfer's wait from the actual arrival time at the transfer station.
+- Extend the graph to the rest of the metro, tram and commuter train lines.
+- Add automated tests for the algorithm.
+
+---
+
+## Author
+
+**Sergio González**, Bachelor's thesis (*Trabajo de Fin de Grado*), Universidad Politécnica de Madrid (UPM).
