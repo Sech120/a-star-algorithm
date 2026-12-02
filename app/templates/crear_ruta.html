@@ -1,0 +1,231 @@
+{% extends 'base.html' %}
+{% import '_macros.html' as m with context %}
+
+{% block titulo %}Planificar ruta{% endblock %}
+
+{% block cabecera %}
+<link rel="stylesheet" href="{{ url_for('static', filename='vendor/leaflet/leaflet.css') }}">
+{% endblock %}
+
+{% block contenido %}
+<div class="contenedor pagina">
+    <div class="cabecera-pagina">
+        <h1>Planifica tu ruta</h1>
+        <p>Escribe las estaciones o pulsa sobre ellas en el mapa.</p>
+    </div>
+
+    <div class="planificador">
+        <form class="tarjeta formulario" id="formulario" action="{{ url_for('paradas') }}" method="post" novalidate>
+            {% if errores.ruta %}
+            <div class="aviso aviso--error" role="alert">{{ m.icono('alerta') }}<p>{{ errores.ruta }}</p></div>
+            {% endif %}
+
+            <div class="trayecto">
+                <div class="campo {{ 'campo--error' if errores.origen }}">
+                    <label for="origen">Origen</label>
+                    <div class="control">
+                        <span class="control__marca marca-a" aria-hidden="true">A</span>
+                        <input type="text" id="origen" name="origen" list="lista-estaciones" autocomplete="off"
+                               placeholder="¿Desde qué estación sales?" value="{{ valores.get('origen', '') }}"
+                               {% if errores.origen %}aria-invalid="true" aria-describedby="error-origen"{% endif %}>
+                    </div>
+                    <span class="campo__error" id="error-origen" aria-live="polite">{{ errores.origen }}</span>
+                </div>
+
+                <div class="campo {{ 'campo--error' if errores.destino }}">
+                    <div class="campo__fila">
+                        <label for="destino">Destino</label>
+                        <button class="intercambiar" type="button" id="intercambiar" title="Intercambiar origen y destino">
+                            {{ m.icono('intercambiar', 16) }} Intercambiar
+                        </button>
+                    </div>
+                    <div class="control">
+                        <span class="control__marca marca-b" aria-hidden="true">B</span>
+                        <input type="text" id="destino" name="destino" list="lista-estaciones" autocomplete="off"
+                               placeholder="¿A qué estación vas?" value="{{ valores.get('destino', '') }}"
+                               {% if errores.destino %}aria-invalid="true" aria-describedby="error-destino"{% endif %}>
+                    </div>
+                    <span class="campo__error" id="error-destino" aria-live="polite">{{ errores.destino }}</span>
+                </div>
+            </div>
+
+            <datalist id="lista-estaciones">
+                {% for estacion in estaciones %}<option value="{{ estacion }}">{% endfor %}
+            </datalist>
+
+            <div class="separador"></div>
+
+            <div class="fila-2">
+                <div class="campo {{ 'campo--error' if errores.hora }}">
+                    <label for="hora">Hora de salida</label>
+                    <input type="time" id="hora" name="hora" value="{{ valores.get('hora', '') }}">
+                    {% if errores.hora %}<span class="campo__error">{{ errores.hora }}</span>{% endif %}
+                </div>
+                <div class="campo">
+                    <label for="dia">Día</label>
+                    <select id="dia" name="dia">
+                        <option value="">Hoy ({{ hoy }})</option>
+                        {% for valor, nombre in dias.items() %}
+                        <option value="{{ valor }}" {{ 'selected' if valores.get('dia') == valor }}>{{ nombre }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+            </div>
+            <p class="campo__ayuda">Si no indicas la hora, salimos ahora mismo.</p>
+
+            <button class="boton boton--primario boton--grande boton--bloque" type="submit" id="buscar">
+                {{ m.icono('buscar') }} Buscar ruta
+            </button>
+
+            <div class="aviso">
+                {{ m.icono('tren') }}
+                <p>Las líneas 22 y 44 (naranja y rosa) son de tren. El transbordo entre metro y tren se penaliza porque alarga el viaje real.</p>
+            </div>
+        </form>
+
+        <section class="tarjeta tarjeta-mapa" aria-label="Mapa de la red">
+            <div class="pestanas" role="tablist">
+                <button class="pestana" type="button" role="tab" id="pestana-mapa" aria-controls="panel-mapa" aria-selected="true">
+                    {{ m.icono('mapa', 18) }} Mapa interactivo
+                </button>
+                <button class="pestana" type="button" role="tab" id="pestana-plano" aria-controls="panel-plano" aria-selected="false">
+                    {{ m.icono('imagen', 18) }} Plano del metro
+                </button>
+            </div>
+            <div id="panel-mapa" role="tabpanel" aria-labelledby="pestana-mapa">
+                <div class="mapa" id="mapa-red"></div>
+                {{ m.leyenda('Pulsa una estación para elegirla') }}
+            </div>
+            <div id="panel-plano" role="tabpanel" aria-labelledby="pestana-plano" hidden>
+                <a class="plano" href="{{ url_for('static', filename='images/mapa-estocolmo.png') }}" target="_blank" rel="noopener"
+                   title="Abrir el plano a tamaño completo">
+                    <img src="{{ url_for('static', filename='images/mapa-estocolmo.png') }}" alt="Plano esquemático de las líneas incluidas en el planificador">
+                </a>
+            </div>
+        </section>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='vendor/leaflet/leaflet.js') }}"></script>
+<script src="{{ url_for('static', filename='js/mapa.js') }}"></script>
+<script>
+    const red = {{ red|tojson }};
+    const formulario = document.getElementById('formulario');
+    const origen = document.getElementById('origen');
+    const destino = document.getElementById('destino');
+
+    // Busca una estacion por su nombre, con o sin tildes
+    const estacionesPorNombre = new Map();
+    red.estaciones.forEach((e) => {
+        estacionesPorNombre.set(MapaMetro.normalizar(e.nombre), e);
+        estacionesPorNombre.set(MapaMetro.normalizar(e.id), e);
+    });
+    const buscarEstacion = (texto) => estacionesPorNombre.get(MapaMetro.normalizar(texto));
+
+    function mostrarError(input, mensaje) {
+        const campo = input.closest('.campo');
+        campo.classList.toggle('campo--error', Boolean(mensaje));
+        campo.querySelector('.campo__error').textContent = mensaje;
+        input.toggleAttribute('aria-invalid', Boolean(mensaje));
+    }
+
+    // Comprobaciones antes de enviar (el servidor vuelve a comprobarlo todo)
+    formulario.addEventListener('submit', (evento) => {
+        const a = buscarEstacion(origen.value);
+        const b = buscarEstacion(destino.value);
+        mostrarError(origen, !origen.value.trim() ? 'Indica la estación de salida.'
+            : !a ? 'Elige una estación de la lista.' : '');
+        mostrarError(destino, !destino.value.trim() ? 'Indica la estación de llegada.'
+            : !b ? 'Elige una estación de la lista.'
+            : a && a.id === b.id ? 'El destino tiene que ser distinto del origen.' : '');
+
+        if (formulario.querySelector('.campo--error')) {
+            evento.preventDefault();
+            return;
+        }
+        const boton = document.getElementById('buscar');
+        boton.setAttribute('aria-busy', 'true');
+        boton.lastChild.textContent = ' Calculando ruta…';
+    });
+
+    [origen, destino].forEach((input) => input.addEventListener('input', () => mostrarError(input, '')));
+
+    document.getElementById('intercambiar').addEventListener('click', () => {
+        [origen.value, destino.value] = [destino.value, origen.value];
+        mostrarError(origen, '');
+        mostrarError(destino, '');
+        actualizarChinchetas();
+    });
+
+    // ----- Mapa interactivo -----
+    let actualizarChinchetas = () => {};
+
+    if (!MapaMetro.mostrarPlanoSiNoHayMapa('pestana-plano')) {
+        const mapa = MapaMetro.crear('mapa-red');
+        MapaMetro.dibujarRed(mapa, red);
+        MapaMetro.dibujarEstaciones(mapa, red, { alPulsar: abrirPopup });
+
+        const chinchetas = { a: null, b: null };
+
+        actualizarChinchetas = () => {
+            [['a', origen, 'A', 'pin--a'], ['b', destino, 'B', 'pin--b']].forEach(([clave, input, letra, clase]) => {
+                if (chinchetas[clave]) {
+                    chinchetas[clave].remove();
+                    chinchetas[clave] = null;
+                }
+                const estacion = buscarEstacion(input.value);
+                if (estacion) {
+                    chinchetas[clave] = L.marker([estacion.lat, estacion.lon], {
+                        icon: MapaMetro.chincheta(letra, clase),
+                        keyboard: false,
+                    }).bindTooltip(estacion.nombre).addTo(mapa);
+                }
+            });
+        };
+
+        function elegir(input, estacion) {
+            input.value = estacion.nombre;
+            mostrarError(input, '');
+            actualizarChinchetas();
+            mapa.closePopup();
+        }
+
+        function abrirPopup(estacion) {
+            const contenido = document.createElement('div');
+            contenido.className = 'popup-estacion';
+
+            const titulo = document.createElement('h4');
+            titulo.textContent = estacion.nombre;
+
+            const insignias = document.createElement('div');
+            insignias.className = 'insignias';
+            estacion.lineas.forEach((linea) => {
+                const insignia = document.createElement('span');
+                insignia.className = `insignia l-${linea}`;
+                insignia.textContent = red.lineas[linea].numeros;
+                insignia.title = red.lineas[linea].nombre;
+                insignias.append(insignia);
+            });
+
+            const acciones = document.createElement('div');
+            acciones.className = 'acciones';
+            [['Salir de aquí', 'popup-a', origen], ['Ir aquí', 'popup-b', destino]].forEach(([texto, clase, input]) => {
+                const boton = document.createElement('button');
+                boton.type = 'button';
+                boton.className = clase;
+                boton.textContent = texto;
+                boton.addEventListener('click', () => elegir(input, estacion));
+                acciones.append(boton);
+            });
+
+            contenido.append(titulo, insignias, acciones);
+            L.popup({ offset: [0, -4] }).setLatLng([estacion.lat, estacion.lon]).setContent(contenido).openOn(mapa);
+        }
+
+        [origen, destino].forEach((input) => input.addEventListener('change', actualizarChinchetas));
+        actualizarChinchetas();
+    }
+</script>
+{% endblock %}

@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>Ruta {{ ruta.origen }} → {{ ruta.destino }}</title>
+    <style>
+        @page { size: A4; margin: 16mm 16mm 18mm; }
+
+        * { box-sizing: border-box; }
+
+        body {
+            margin: 0;
+            color: #172033;
+            font-family: "Segoe UI", Arial, Helvetica, sans-serif;
+            font-size: 10.5pt;
+            line-height: 1.45;
+        }
+
+        .l-Azul    { --c: #0a7cc1; }
+        .l-Roja    { --c: #d7262e; }
+        .l-Verde   { --c: #2e9e48; }
+        .l-Naranja { --c: #e8820c; }
+        .l-Rosa    { --c: #e0529c; }
+
+        .cabecera {
+            padding: 14pt 16pt;
+            border-radius: 10pt;
+            color: #fff;
+            background: #0e1a33;
+        }
+
+        .cabecera small { color: #aab4c8; font-size: 8.5pt; letter-spacing: .06em; text-transform: uppercase; }
+        .cabecera h1 { margin: 3pt 0 2pt; font-size: 19pt; }
+        .cabecera p { margin: 0; color: #d5dbe7; }
+
+        .aviso {
+            margin-top: 10pt;
+            padding: 8pt 10pt;
+            border: 1px solid #f5c46b;
+            border-radius: 8pt;
+            color: #7a4b00;
+            background: #fff7e6;
+        }
+
+        table.resumen { width: 100%; margin: 12pt 0 16pt; border-collapse: collapse; }
+
+        .resumen td {
+            width: 25%;
+            padding: 8pt 10pt;
+            border: 1px solid #e2e7ef;
+            vertical-align: top;
+        }
+
+        .resumen span { display: block; color: #5b6578; font-size: 8.5pt; }
+        .resumen strong { font-size: 13pt; }
+
+        h2 { margin: 0 0 8pt; font-size: 13pt; }
+
+        .evento { margin: 0 0 6pt; color: #5b6578; }
+        .evento strong { color: #172033; }
+
+        .tramo {
+            margin: 0 0 10pt 6pt;
+            padding: 2pt 0 2pt 12pt;
+            border-left: 4pt solid var(--c);
+            page-break-inside: avoid;
+        }
+
+        .insignia {
+            display: inline-block;
+            padding: 1pt 6pt;
+            border-radius: 8pt;
+            color: #fff;
+            background: var(--c);
+            font-size: 8pt;
+            font-weight: bold;
+        }
+
+        .tramo__meta { color: #5b6578; font-size: 9pt; }
+        .paradas { margin: 4pt 0 0; padding-left: 14pt; }
+        .paradas li { margin: 1pt 0; color: #5b6578; }
+        .paradas li.extremo { color: #172033; font-weight: bold; }
+
+        .plano { page-break-before: always; }
+        .plano img { width: 100%; border-radius: 6pt; }
+
+        .pie { margin-top: 14pt; color: #8a93a5; font-size: 8pt; }
+
+        /* Solo en la version imprimible del navegador */
+        .barra-imprimir {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            margin-bottom: 16px;
+            padding: 12px 16px;
+            border-radius: 10px;
+            color: #1b3a8a;
+            background: #e8eefc;
+            font-size: 14px;
+        }
+
+        .barra-imprimir button {
+            padding: 8px 14px;
+            border: 0;
+            border-radius: 8px;
+            color: #fff;
+            background: #1e4fd6;
+            font: inherit;
+            font-weight: 600;
+            cursor: pointer;
+        }
+
+        @media screen {
+            body { max-width: 820px; margin: 24px auto; padding: 0 16px; }
+        }
+
+        @media print {
+            .barra-imprimir { display: none; }
+        }
+    </style>
+</head>
+<body>
+    {% if imprimir %}
+    <div class="barra-imprimir">
+        <span>Elige «Guardar como PDF» en el cuadro de impresión para descargar tu ruta.</span>
+        <button type="button" onclick="window.print()">Imprimir / Guardar PDF</button>
+    </div>
+    {% endif %}
+
+    <div class="cabecera">
+        <small>Metro de Estocolmo · Planificador de rutas con A*</small>
+        <h1>{{ ruta.origen }} → {{ ruta.destino }}</h1>
+        <p>{{ ruta.dia }} · salida a las {{ ruta.hora_salida }} · llegada hacia las {{ ruta.hora_llegada }}{% if ruta.llega_otro_dia %} (día siguiente){% endif %}</p>
+    </div>
+
+    {% if ruta.fuera_de_servicio %}
+    <div class="aviso">
+        A las {{ ruta.hora_salida }} no circulan trenes en la {{ lineas[ruta.tramos[0].linea].nombre|lower }}.
+        El primero sale a las {{ ruta.primer_tren }}; la espera ya está incluida en el tiempo total.
+    </div>
+    {% endif %}
+
+    <table class="resumen">
+        <tr>
+            <td><span>Duración total</span><strong>{{ ruta.total|duracion }}</strong></td>
+            <td><span>En movimiento</span><strong>{{ ruta.en_movimiento|duracion }}</strong></td>
+            <td><span>Esperas</span><strong>{{ ruta.esperas|duracion }}</strong></td>
+            <td><span>Distancia</span><strong>{{ ruta.distancia|km }}</strong></td>
+        </tr>
+    </table>
+
+    <h2>Itinerario</h2>
+
+    {% for tramo in ruta.tramos %}
+    <p class="evento">
+        {% if loop.first %}
+        Sal desde <strong>{{ tramo.desde }}</strong>; el tren pasa a las <strong>{{ ruta.primer_tren }}</strong>
+        {% else %}
+        Transbordo en <strong>{{ tramo.desde }}</strong> a la {{ lineas[tramo.linea].nombre|lower }}
+        {% endif %}
+        · espera aproximada: {{ tramo.espera|duracion }}
+    </p>
+    <div class="tramo l-{{ tramo.linea }}">
+        <span class="insignia">{{ lineas[tramo.linea].numeros }}</span>
+        <strong>{{ lineas[tramo.linea].nombre }}</strong>
+        <span class="tramo__meta">· {{ lineas[tramo.linea].tipo }} · {{ tramo.num_paradas }} parada{{ 's' if tramo.num_paradas != 1 }} · {{ tramo.distancia|km }} · {{ tramo.minutos|duracion }}</span>
+        <ol class="paradas">
+            {% for estacion in tramo.estaciones %}
+            <li class="{{ 'extremo' if loop.first or loop.last }}">{{ estacion }}</li>
+            {% endfor %}
+        </ol>
+    </div>
+    {% endfor %}
+
+    <p class="evento">Llegada a <strong>{{ ruta.destino }}</strong> hacia las <strong>{{ ruta.hora_llegada }}</strong>.</p>
+
+    <p class="pie">Tiempos aproximados, calculados con las velocidades medias y los horarios de cada línea.</p>
+
+    <div class="plano">
+        <h2>Plano del metro</h2>
+        <img src="{{ mapa }}" alt="Plano del metro de Estocolmo">
+    </div>
+
+    {% if imprimir %}
+    <script>
+        window.addEventListener('load', () => window.print());
+    </script>
+    {% endif %}
+</body>
+</html>

@@ -1,0 +1,183 @@
+{% extends 'base.html' %}
+{% import '_macros.html' as m with context %}
+
+{% block titulo %}Inicio{% endblock %}
+
+{% set estaciones_arte = [
+    {
+        'nombre': 'T-Centralen',
+        'lineas': ['Azul', 'Roja', 'Verde', 'Rosa'],
+        'imagen': 'T-Centralen.png',
+        'texto': 'La emblemática T-Centralen, primera estación adornada en 1957 y cruce de las principales líneas de metro. Más de 20 artistas han contribuido a su decoración, incluyendo a Per Olof Ultvedt, cuyas obras capturan la esencia de la flora y la laboriosidad humana.',
+    },
+    {
+        'nombre': 'Kungsträdgården',
+        'lineas': ['Azul'],
+        'imagen': 'kungstradgarden.jpg',
+        'texto': 'Terminal de las líneas azules, Kungsträdgården, "el jardín del rey", se ubica junto al histórico jardín real. Decorada en los 70 por Ulrik Samuelson, esta estación es un jardín subterráneo lleno de arte que rememora su historia real con esculturas del desaparecido Palacio Makalös y referencias a un foro romano.',
+    },
+    {
+        'nombre': 'Rådhuset',
+        'lineas': ['Azul'],
+        'imagen': 'radhuset.jpg',
+        'texto': 'Rådhuset, inaugurada en 1975 y situada junto al Palacio de Justicia, es famosa por sus paredes de roca natural. Sus tonos rojizos, elegidos por el artista Sigvard Olsson, evocan las montañas distantes. Su cercanía al centro político (T-Centralen) la hace una de las paradas más concurridas.',
+    },
+    {
+        'nombre': 'Stadion',
+        'lineas': ['Roja'],
+        'imagen': 'stadion.jpg',
+        'texto': 'En la línea roja, la estación Stadion, creada por Enno Hallek y Åke Pallarp en 1973, luce un vibrante azul cielo con un arcoíris que simboliza los Juegos Olímpicos de 1912, celebrados en el estadio adyacente. Es una verdadera obra de arte que hace referencia al espíritu olímpico.',
+    },
+    {
+        'nombre': 'Tekniska högskolan',
+        'lineas': ['Roja'],
+        'imagen': 'teknsika hogskolan.jpg',
+        'texto': 'Cerca del Instituto Real de Tecnología, Tekniska högskolan, abierta en 1973, es un homenaje a la ciencia. Obra de Lennart Mörk, la estación presenta los cinco elementos y avances científicos significativos como las leyes de Newton y el heliocentrismo de Copérnico.',
+    },
+    {
+        'nombre': 'Fridhemsplan',
+        'lineas': ['Azul', 'Verde'],
+        'imagen': 'fridhemsplan.jpg',
+        'texto': 'Este es un ejemplo clásico de las muchas estaciones tipo cueva en Estocolmo, excavadas directamente en la roca y destacadas con colores vivos en lugar de ocultar su esencia natural. En Fridhemsplan, las paredes están decoradas en tonos verdes, un posible guiño a una de las líneas que pasan por esta estación. Recientemente reformada en 2019, la estación combina modernidad con un toque de naturaleza.',
+    },
+] %}
+
+{% block contenido %}
+<section class="hero">
+    <div class="contenedor hero__rejilla">
+        <div class="hero__texto">
+            <span class="etiqueta">Trabajo de Fin de Grado · Algoritmo A*</span>
+            <h1>Muévete por Estocolmo por la ruta más corta</h1>
+            <p>
+                Planifica tus viajes entre las estaciones de metro y tren de Estocolmo.
+                Elige origen y destino y te diremos el mejor camino, los transbordos y a qué hora llegarás.
+            </p>
+            <div class="hero__acciones">
+                <a class="boton boton--primario boton--grande" href="{{ url_for('crear_ruta') }}">
+                    {{ m.icono('buscar') }} Planificar una ruta
+                </a>
+                <a class="boton boton--claro boton--grande" href="#estaciones">Descubrir estaciones</a>
+            </div>
+            <dl class="hero__datos">
+                <div><dt>Estaciones</dt><dd>{{ num_estaciones }}</dd></div>
+                <div><dt>Líneas</dt><dd>{{ lineas|length }}</dd></div>
+                <div><dt>Horarios</dt><dd>7 días</dd></div>
+            </dl>
+        </div>
+        <figure class="hero__imagen">
+            <img src="{{ url_for('static', filename='images/imagenfondo.webp') }}"
+                 alt="Trenes del metro de Estocolmo al atardecer, con Gamla stan al fondo" width="542" height="317">
+        </figure>
+    </div>
+</section>
+
+<section class="seccion">
+    <div class="contenedor">
+        <div class="seccion__cabecera">
+            <span class="antetitulo">Cómo funciona</span>
+            <h2>Tu ruta en tres pasos</h2>
+        </div>
+        <div class="rejilla-pasos">
+            <article class="tarjeta paso">
+                <div class="paso__icono">{{ m.icono('mapa', 22) }}</div>
+                <h3>1. Elige origen y destino</h3>
+                <p>Escribe el nombre de las estaciones, con o sin tildes, o pulsa sobre ellas en el mapa interactivo.</p>
+            </article>
+            <article class="tarjeta paso">
+                <div class="paso__icono">{{ m.icono('algoritmo', 22) }}</div>
+                <h3>2. A* busca la mejor ruta</h3>
+                <p>El algoritmo explora la red guiado por la distancia en línea recta hasta el destino y penaliza los transbordos entre metro y tren.</p>
+            </article>
+            <article class="tarjeta paso">
+                <div class="paso__icono">{{ m.icono('reloj', 22) }}</div>
+                <h3>3. Consulta horarios y llegada</h3>
+                <p>Calculamos la espera en cada transbordo con los horarios de cada línea y la hora de llegada. Puedes guardar la ruta en PDF.</p>
+            </article>
+        </div>
+    </div>
+</section>
+
+<section class="seccion">
+    <div class="contenedor">
+        <div class="seccion__cabecera">
+            <span class="antetitulo">La red</span>
+            <h2>Cinco líneas, metro y tren</h2>
+            <p>Tres líneas de metro y dos de tren conectan las {{ num_estaciones }} estaciones del planificador.</p>
+        </div>
+        <div class="rejilla-lineas">
+            {% for clave, linea in lineas.items() %}
+            <div class="tarjeta linea l-{{ clave }}">
+                <span class="linea__barra"></span>
+                <div>
+                    <strong>{{ linea.nombre }}</strong>
+                    <span>{{ linea.tipo }} · línea {{ linea.numeros }}</span>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+        <div class="aviso">
+            {{ m.icono('info') }}
+            <p>
+                Las líneas 22 y 44 (naranja y rosa) son líneas de tren. Pueden parecer más rápidas, pero pasar
+                de metro a tren o al revés lleva su tiempo, así que el planificador penaliza esos transbordos.
+            </p>
+        </div>
+    </div>
+</section>
+
+<section class="seccion" id="estaciones">
+    <div class="contenedor">
+        <div class="seccion__cabecera seccion__cabecera--fila">
+            <div>
+                <span class="antetitulo">La galería de arte más larga del mundo</span>
+                <h2>Estaciones que merece la pena visitar</h2>
+            </div>
+            <div class="carrusel__controles">
+                <button class="boton-icono" type="button" data-carrusel="-1" aria-label="Anterior">{{ m.icono('izquierda') }}</button>
+                <button class="boton-icono" type="button" data-carrusel="1" aria-label="Siguiente">{{ m.icono('derecha') }}</button>
+            </div>
+        </div>
+        <div class="carrusel__pista" id="carrusel">
+            {% for estacion in estaciones_arte %}
+            <article class="tarjeta estacion">
+                <img src="{{ url_for('static', filename='images/' ~ estacion.imagen) }}" alt="Estación {{ estacion.nombre }}" loading="lazy">
+                <div class="estacion__cuerpo">
+                    <div class="insignias">
+                        {% for linea in estacion.lineas %}{{ m.insignia(linea) }}{% endfor %}
+                    </div>
+                    <h3>{{ estacion.nombre }}</h3>
+                    <p>{{ estacion.texto }}</p>
+                    <a class="estacion__enlace" href="{{ url_for('crear_ruta', destino=estacion.nombre) }}">Cómo llegar →</a>
+                </div>
+            </article>
+            {% endfor %}
+        </div>
+    </div>
+</section>
+
+<section class="seccion">
+    <div class="contenedor">
+        <div class="tarjeta llamada">
+            <div>
+                <h2>¿A dónde vas hoy?</h2>
+                <p>Calcula tu ruta en segundos y descárgala en PDF.</p>
+            </div>
+            <a class="boton boton--grande" href="{{ url_for('crear_ruta') }}">Planificar ruta {{ m.icono('flecha') }}</a>
+        </div>
+    </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    // Botones del carrusel: desplazan una tarjeta a la izquierda o a la derecha
+    const pista = document.getElementById('carrusel');
+    document.querySelectorAll('[data-carrusel]').forEach((boton) => {
+        boton.addEventListener('click', () => {
+            const tarjeta = pista.querySelector('.estacion');
+            const paso = tarjeta.offsetWidth + parseFloat(getComputedStyle(pista).columnGap || 0);
+            pista.scrollBy({ left: paso * Number(boton.dataset.carrusel), behavior: 'smooth' });
+        });
+    });
+</script>
+{% endblock %}

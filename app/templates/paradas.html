@@ -1,0 +1,184 @@
+{% extends 'base.html' %}
+{% import '_macros.html' as m with context %}
+
+{% block titulo %}{% if ruta %}{{ ruta.origen }} → {{ ruta.destino }}{% else %}Mi ruta{% endif %}{% endblock %}
+
+{% block cabecera %}
+{% if ruta %}<link rel="stylesheet" href="{{ url_for('static', filename='vendor/leaflet/leaflet.css') }}">{% endif %}
+{% endblock %}
+
+{% block contenido %}
+<div class="contenedor pagina">
+{% if not ruta %}
+    <div class="tarjeta vacio">
+        <div class="vacio__icono">{{ m.icono('ruta', 34) }}</div>
+        <h1>Todavía no has planificado ninguna ruta</h1>
+        <p>Elige una estación de origen y otra de destino y aquí verás el recorrido, los transbordos y la hora de llegada.</p>
+        <a class="boton boton--primario boton--grande" href="{{ url_for('crear_ruta') }}">{{ m.icono('buscar') }} Planificar una ruta</a>
+    </div>
+{% else %}
+    <div class="cabecera-ruta">
+        <div>
+            <span class="antetitulo">Tu ruta</span>
+            <h1>{{ ruta.origen }} {{ m.icono('flecha', 26) }} {{ ruta.destino }}</h1>
+            <p>{{ ruta.dia }} · salida a las {{ ruta.hora_salida }}</p>
+        </div>
+        <div class="acciones">
+            <a class="boton boton--secundario" href="{{ url_for('crear_ruta') }}">{{ m.icono('nuevo', 18) }} Nueva ruta</a>
+            <form action="{{ url_for('paradas') }}" method="post">
+                <input type="hidden" name="origen" value="{{ ruta.destino }}">
+                <input type="hidden" name="destino" value="{{ ruta.origen }}">
+                <button class="boton boton--secundario" type="submit" title="Calcular la vuelta saliendo ahora">{{ m.icono('volver', 18) }} Ruta de vuelta</button>
+            </form>
+            <a class="boton boton--primario" href="{{ url_for('download_pdf') }}" target="_blank" rel="noopener">{{ m.icono('descargar', 18) }} Guardar PDF</a>
+        </div>
+    </div>
+
+    {% if ruta.fuera_de_servicio %}
+    <div class="aviso aviso--alerta" role="status" style="margin-bottom: 1.25rem">
+        {{ m.icono('alerta') }}
+        <p>
+            A las {{ ruta.hora_salida }} no circulan trenes en la {{ lineas[ruta.tramos[0].linea].nombre|lower }}.
+            El primero sale a las <strong>{{ ruta.primer_tren }}</strong>; la espera ya está incluida en el tiempo total.
+        </p>
+    </div>
+    {% endif %}
+
+    <div class="tarjeta resumen">
+        <div class="resumen__horas">
+            <span>Salida → llegada</span>
+            <strong>
+                {{ ruta.hora_salida }} {{ m.icono('flecha', 22) }} {{ ruta.hora_llegada }}
+                {% if ruta.llega_otro_dia %}<span class="otro-dia" title="Llegas al día siguiente">+1 día</span>{% endif %}
+            </strong>
+            <small>Duración total: {{ ruta.total|duracion }}</small>
+        </div>
+        <div>
+            <span>En movimiento</span>
+            <strong>{{ ruta.en_movimiento|duracion }}</strong>
+            <small>{{ ruta.num_paradas }} parada{{ 's' if ruta.num_paradas != 1 }}</small>
+        </div>
+        <div>
+            <span>Esperas</span>
+            <strong>{{ ruta.esperas|duracion }}</strong>
+            <small>{% if ruta.num_transbordos == 0 %}Sin transbordos{% else %}{{ ruta.num_transbordos }} transbordo{{ 's' if ruta.num_transbordos != 1 }}{% endif %}</small>
+        </div>
+        <div>
+            <span>Distancia</span>
+            <strong>{{ ruta.distancia|km }}</strong>
+            <small>Por la vía</small>
+        </div>
+    </div>
+
+    <div class="resultado">
+        <section class="tarjeta itinerario" aria-labelledby="titulo-itinerario">
+            <h2 id="titulo-itinerario">Itinerario</h2>
+
+            {% for tramo in ruta.tramos %}
+            <div class="evento">
+                <span class="evento__icono">{{ m.icono('reloj', 18) }}</span>
+                <div>
+                    {% if loop.first %}
+                    Sal desde <strong>{{ tramo.desde }}</strong> · el tren pasa a las <strong>{{ ruta.primer_tren }}</strong>
+                    {% else %}
+                    Transbordo en <strong>{{ tramo.desde }}</strong> a la {{ lineas[tramo.linea].nombre|lower }}
+                    {% endif %}
+                    <br>Espera aproximada: {{ tramo.espera|duracion }}
+                </div>
+            </div>
+
+            <div class="tramo l-{{ tramo.linea }}">
+                <div class="tramo__cabecera">
+                    {{ m.insignia(tramo.linea) }}
+                    <strong>{{ lineas[tramo.linea].nombre }}</strong>
+                    <span class="tramo__meta">
+                        {{ lineas[tramo.linea].tipo }} · {{ tramo.num_paradas }} parada{{ 's' if tramo.num_paradas != 1 }}
+                        · {{ tramo.distancia|km }} · {{ tramo.minutos|duracion }}
+                    </span>
+                </div>
+                <ol class="paradas">
+                    {% for estacion in tramo.estaciones %}
+                    <li class="{{ 'extremo' if loop.first or loop.last }}">{{ estacion }}</li>
+                    {% endfor %}
+                </ol>
+            </div>
+            {% endfor %}
+
+            <div class="evento evento--llegada">
+                <span class="evento__icono">{{ m.icono('bandera', 18) }}</span>
+                <div>Llegada a <strong>{{ ruta.destino }}</strong> hacia las <strong>{{ ruta.hora_llegada }}</strong></div>
+            </div>
+        </section>
+
+        <section class="tarjeta tarjeta-mapa" aria-label="Mapa de la ruta">
+            <div class="pestanas" role="tablist">
+                <button class="pestana" type="button" role="tab" id="pestana-mapa" aria-controls="panel-mapa" aria-selected="true">
+                    {{ m.icono('mapa', 18) }} Mapa de la ruta
+                </button>
+                <button class="pestana" type="button" role="tab" id="pestana-plano" aria-controls="panel-plano" aria-selected="false">
+                    {{ m.icono('imagen', 18) }} Plano del metro
+                </button>
+            </div>
+            <div id="panel-mapa" role="tabpanel" aria-labelledby="pestana-mapa">
+                <div class="mapa" id="mapa-ruta"></div>
+                {{ m.leyenda() }}
+            </div>
+            <div id="panel-plano" role="tabpanel" aria-labelledby="pestana-plano" hidden>
+                <a class="plano" href="{{ url_for('static', filename='images/mapa-estocolmo.png') }}" target="_blank" rel="noopener"
+                   title="Abrir el plano a tamaño completo">
+                    <img src="{{ url_for('static', filename='images/mapa-estocolmo.png') }}" alt="Plano esquemático de las líneas incluidas en el planificador">
+                </a>
+            </div>
+        </section>
+    </div>
+{% endif %}
+</div>
+{% endblock %}
+
+{% block scripts %}
+{% if ruta %}
+<script src="{{ url_for('static', filename='vendor/leaflet/leaflet.js') }}"></script>
+<script src="{{ url_for('static', filename='js/mapa.js') }}"></script>
+<script>
+    const red = {{ red|tojson }};
+    const tramos = {{ ruta.tramos|tojson }};
+
+    if (!MapaMetro.mostrarPlanoSiNoHayMapa('pestana-plano')) {
+        const mapa = MapaMetro.crear('mapa-ruta');
+
+        // Toda la red de fondo, atenuada, para situar la ruta
+        MapaMetro.dibujarRed(mapa, red, { atenuada: true });
+        MapaMetro.dibujarEstaciones(mapa, red, { atenuada: true });
+
+        // Cada tramo de la ruta con el color de su linea, sobre un borde blanco
+        tramos.forEach((tramo) => {
+            const color = red.lineas[tramo.linea].color;
+            L.polyline(tramo.puntos, { color: '#fff', weight: 11, opacity: 1, lineCap: 'round', lineJoin: 'round', interactive: false }).addTo(mapa);
+            L.polyline(tramo.puntos, { color, weight: 6, opacity: 1, lineCap: 'round', lineJoin: 'round', interactive: false }).addTo(mapa);
+
+            tramo.puntos.forEach((punto, i) => {
+                L.circleMarker(punto, {
+                    radius: 4, color, weight: 3, fillColor: '#fff', fillOpacity: 1,
+                }).bindTooltip(tramo.estaciones[i]).addTo(mapa);
+            });
+        });
+
+        // Estaciones de transbordo
+        tramos.slice(1).forEach((tramo) => {
+            L.circleMarker(tramo.puntos[0], {
+                radius: 8, color: '#1b2333', weight: 3, fillColor: '#fff', fillOpacity: 1,
+            }).bindTooltip(`Transbordo en ${tramo.desde}`).addTo(mapa);
+        });
+
+        const inicio = tramos[0].puntos[0];
+        const final = tramos[tramos.length - 1].puntos.at(-1);
+        L.marker(inicio, { icon: MapaMetro.chincheta('A', 'pin--a'), keyboard: false })
+            .bindTooltip(`Origen: ${tramos[0].desde}`).addTo(mapa);
+        L.marker(final, { icon: MapaMetro.chincheta('B', 'pin--b'), keyboard: false })
+            .bindTooltip(`Destino: ${tramos[tramos.length - 1].hasta}`).addTo(mapa);
+
+        mapa.fitBounds(L.latLngBounds(tramos.flatMap((tramo) => tramo.puntos)), { padding: [50, 50] });
+    }
+</script>
+{% endif %}
+{% endblock %}

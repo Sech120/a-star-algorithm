@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{% block titulo %}{% endblock %} · Metro de Estocolmo</title>
+    <meta name="description" content="Planificador de rutas del metro y tren de Estocolmo con el algoritmo A*.">
+    <link rel="icon" href="{{ url_for('static', filename='images/icono.png') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/estilos.css') }}">
+    {% block cabecera %}{% endblock %}
+</head>
+<body>
+    <header class="topbar">
+        <div class="contenedor topbar__inner">
+            <a class="marca" href="{{ url_for('root') }}">
+                <img src="{{ url_for('static', filename='images/icono.png') }}" alt="" width="36" height="36">
+                <span>
+                    <strong>Metro de Estocolmo</strong>
+                    <small>Planificador de rutas con A*</small>
+                </span>
+            </a>
+            <nav class="nav" aria-label="Principal">
+                <a href="{{ url_for('root') }}" class="{{ 'activo' if pagina == 'inicio' }}">Inicio</a>
+                <a href="{{ url_for('crear_ruta') }}" class="{{ 'activo' if pagina == 'planificar' }}">Planificar ruta</a>
+                <a href="{{ url_for('paradas_sin_cont') }}" class="{{ 'activo' if pagina == 'ruta' }}">Mi ruta</a>
+            </nav>
+        </div>
+    </header>
+
+    <main>
+        {% block contenido %}{% endblock %}
+    </main>
+
+    <footer class="pie">
+        <div class="contenedor">
+            <span>Trabajo de Fin de Grado · Sergio González · Universidad Politécnica de Madrid</span>
+            <span>Mapas © colaboradores de OpenStreetMap</span>
+        </div>
+    </footer>
+
+    {% block scripts %}{% endblock %}
+</body>
+</html>
